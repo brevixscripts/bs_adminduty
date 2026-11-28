@@ -253,7 +253,6 @@ Config.Logs = {
     Discord = true,
     Username = 'BS Admin Duty',
     MaxEntries = 2500,
-    KeepInMemory = 150,
     RetentionDays = 0,
 }
 
