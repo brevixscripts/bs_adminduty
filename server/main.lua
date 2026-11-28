@@ -1517,7 +1517,7 @@ Actions.vehtuning = { perm = 'vehicle.tuning', cat = 'vehicle', run = function(s
     if ent == false then return false, L('sv.vehicle_unreachable') end
     ent = ent or nearestVeh(src)
     if not ent then return false, L('sv.no_vehicle_near') end
-    return true, L('sv.tuning_applying'), { netId = NetworkGetNetworkIdFromEntity(ent) }, L('log.veh_tuning') .. ' | ' .. vehInfo(ent)
+    return true, L('sv.tuning_applying'), { netId = NetworkGetNetworkIdFromEntity(ent), close = true }, L('log.veh_tuning') .. ' | ' .. vehInfo(ent)
 end }
 
 RegisterNetEvent('bs_adminduty:sv:tuningSave', function(netId, props)

@@ -135,7 +135,7 @@ Config.GroupMap = {
 | `/armor [id]` | Give armor (yourself without an id) |
 | `/tpm` | Teleport to waypoint |
 | `/dv` | Delete the nearest or current vehicle |
-| `/admintuning` | Apply every upgrade to the current vehicle |
+| `/admintuning` | Open the tuning menu for the current or nearest vehicle |
 | `/setbucket [id] [bucket]` | Set a player's routing bucket |
 | `/setdim [id] [bucket]` | Alias of `/setbucket` |
 | `/unban [ban id]` | Remove a ban (needs an unban hook or the built-in ban system) |
@@ -253,6 +253,22 @@ Config.Nametag = {
 - Put your own PNG files into `html/img/`. A rank with its own `logo` overrides `Logo.File`.
 - The "Hide nametag" ability hides your own tag as well.
 - `exports.bs_adminduty:GetDutyTag(id)` keeps working even if the nametag is disabled.
+
+## Tuning Menu
+
+Open it with `/admintuning`, from Target Eye (Vehicle > Tuning) or from the Vehicles tab of the panel. It opens a side panel for the vehicle you sit in or the one you target, and every change is applied live on the vehicle. Needs the `vehicle.tuning` permission.
+
+| Tab | Options |
+|---|---|
+| Performance | Engine, brakes, transmission, suspension, armor, turbo |
+| Cosmetic | Every body part the vehicle supports (spoiler, bumpers, skirts, exhaust, hood, roof, horn, interior parts...) and livery |
+| Wheels | Wheel type, front / rear wheels, custom tires |
+| Paint | Primary, secondary, pearlescent and wheel color, window tint, plate style |
+| Extras | Xenon headlights and color, neon lights and color, tire smoke and color |
+
+- **Max all** applies every upgrade, **Reset** goes back to the state when the menu was opened.
+- **Apply & save** keeps the result and stores it through `Editable.SaveVehicle` (without it the tuning is applied but not persisted). **Cancel** (or `ESC`) reverts the vehicle.
+- The menu closes and reverts if you go off duty, or the vehicle is deleted or too far away.
 
 ## Quick TP
 

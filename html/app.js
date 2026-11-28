@@ -1053,11 +1053,150 @@ document.addEventListener('click', async e => {
     }
 });
 
+/* ---------- Tuning menu ---------- */
+const T = { st: null, tab: 'perf', open: false };
+const TUNE_TABS = ['perf', 'cosmetic', 'wheels', 'paint', 'extras'];
+const NEON_COLORS = [[255, 255, 255], [2, 21, 255], [3, 83, 255], [0, 255, 140], [94, 255, 1], [255, 255, 0], [255, 150, 5], [255, 62, 0], [255, 0, 0], [255, 50, 100], [255, 5, 190], [35, 1, 255]];
+const SMOKE_COLORS = [[255, 255, 255], [0, 0, 0], [2, 21, 255], [0, 255, 140], [255, 255, 0], [255, 150, 5], [255, 0, 0], [255, 5, 190], [35, 1, 255]];
+const TOGGLE_KEYS = { 18: 'turbo', 20: 'smoke', 22: 'xenon' };
+const PAINT_KEYS = { color1: 'c1', color2: 'c2', pearl: 'pearl', wheelColor: 'wheel' };
+const PAINT_RANGE = { color1: [0, 160], color2: [0, 160], pearl: [0, 160], wheelColor: [0, 160], tint: [0, 6], plate: [0, 5] };
+
+const wrapN = (v, d, lo, hi) => { const n = v + d; return n > hi ? lo : n < lo ? hi : n; };
+const sameRgb = (a, b) => a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+
+function tuneModText(e, perf) {
+    if (e.cur < 0) return L('tune.stock');
+    if (perf) return L('tune.level', e.cur + 1);
+    return (e.names && e.names[e.cur]) || L('tune.style', e.cur + 1);
+}
+
+const tStep = (label, val, attrs) => `<div class="tr"><span>${esc(label)}</span><div class="tstep"><button type="button" data-td="-1" ${attrs}>&#8249;</button><b>${esc(val)}</b><button type="button" data-td="1" ${attrs}>&#8250;</button></div></div>`;
+const tSwitch = (label, on, attrs) => `<div class="tr"><span>${esc(label)}</span><button type="button" class="sw ${on ? 'on' : ''}" ${attrs}></button></div>`;
+const tColors = (label, list, cur, k) => `<div class="tr col"><span>${esc(label)}</span><div class="tcols">${list.map((c, i) => `<button type="button" class="tcol ${sameRgb(c, cur) ? 'on' : ''}" style="background:rgb(${c[0]},${c[1]},${c[2]})" data-k="${k}" data-i="${i}"></button>`).join('')}</div></div>`;
+
+function tuneBody() {
+    const st = T.st;
+    const slotName = s => L('tune.slot.' + s);
+    const modRows = (list, perf) => list.map(e => tStep(slotName(e.slot), tuneModText(e, perf), `data-k="mod" data-slot="${e.slot}"`)).join('');
+    switch (T.tab) {
+        case 'perf':
+            return modRows(st.perf, true) + tSwitch(L('tune.turbo'), st.extras.turbo, 'data-k="toggle" data-id="18"');
+        case 'cosmetic':
+            return modRows(st.cosmetic, false) + (st.livery ? tStep(L('tune.livery'), st.livery.cur < 0 ? L('tune.stock') : L('tune.style', st.livery.cur + 1), 'data-k="livery"') : '');
+        case 'wheels':
+            return tStep(L('tune.wheel_type'), L('tune.wt.' + st.wheels.type), 'data-k="wheelType"')
+                + st.wheels.mods.map(e => tStep(slotName(e.slot), tuneModText(e, false), `data-k="mod" data-slot="${e.slot}"`)).join('')
+                + tSwitch(L('tune.custom_tires'), st.wheels.custom, 'data-k="customTires"');
+        case 'paint':
+            return tStep(L('tune.color1'), L('tune.color_n', st.paint.c1), 'data-k="color1"')
+                + tStep(L('tune.color2'), L('tune.color_n', st.paint.c2), 'data-k="color2"')
+                + tStep(L('tune.pearl'), L('tune.color_n', st.paint.pearl), 'data-k="pearl"')
+                + tStep(L('tune.wheelcolor'), L('tune.color_n', st.paint.wheel), 'data-k="wheelColor"')
+                + tStep(L('tune.tint'), L('tune.tint.' + st.paint.tint), 'data-k="tint"')
+                + tStep(L('tune.plate'), L('tune.plate.' + st.paint.plate), 'data-k="plate"');
+        case 'extras': {
+            const ex = st.extras;
+            return tSwitch(L('tune.xenon'), ex.xenon, 'data-k="toggle" data-id="22"')
+                + tStep(L('tune.xenon_color'), L('tune.xc.' + ex.xenonColor), 'data-k="xenonColor"')
+                + [0, 1, 2, 3].map(i => tSwitch(`${L('tune.neon')}: ${L('tune.neon.' + i)}`, ex.neon[i], `data-k="neon" data-idx="${i}"`)).join('')
+                + tColors(L('tune.neon_color'), NEON_COLORS, ex.neonColor, 'neonColor')
+                + tSwitch(L('tune.smoke'), ex.smoke, 'data-k="toggle" data-id="20"')
+                + tColors(L('tune.smoke_color'), SMOKE_COLORS, ex.smokeColor, 'smokeColor');
+        }
+    }
+    return '';
+}
+
+function tuneDraw() {
+    const st = T.st, el = $('#tune');
+    if (!st) return;
+    const old = el.querySelector('.tbody');
+    const scroll = old ? old.scrollTop : 0;
+    const body = tuneBody();
+    el.innerHTML = `<div class="tbox">
+        <div class="thead"><h2>${esc(L('tune.title'))}</h2><small>${esc(st.name)} &middot; <span class="mono">${esc(st.plate)}</span></small></div>
+        <div class="pp-cats ttabs">${TUNE_TABS.map(t => `<button type="button" class="pp-cat ${T.tab === t ? 'on' : ''}" data-tt="${t}">${esc(L('tune.tab.' + t))}</button>`).join('')}</div>
+        <div class="tbody">${body || `<div class="pp-empty">${esc(L('tune.empty'))}</div>`}</div>
+        <div class="thint">${esc(L('tune.hint'))}</div>
+        <div class="tacts">
+            <button type="button" class="btn sm" data-ta="max">${esc(L('tune.max'))}</button>
+            <button type="button" class="btn sm" data-ta="reset">${esc(L('tune.reset'))}</button>
+            <button type="button" class="btn" data-ta="cancel">${esc(L('tune.cancel'))}</button>
+            <button type="button" class="btn primary" data-ta="apply">${esc(L('tune.apply'))}</button>
+        </div></div>`;
+    const nb = el.querySelector('.tbody');
+    if (nb) nb.scrollTop = scroll;
+}
+
+async function tuneClick(e) {
+    const b = e.target.closest('button');
+    if (!b || !T.st) return;
+    if (b.dataset.tt) { T.tab = b.dataset.tt; return tuneDraw(); }
+    const a = b.dataset.ta;
+    if (a === 'apply') return post('tuneSave');
+    if (a === 'cancel') return post('tuneCancel');
+    if (a === 'max' || a === 'reset') {
+        const r = await post('tuneSet', { k: a });
+        if (r && r.state) { T.st = r.state; tuneDraw(); }
+        return;
+    }
+    const k = b.dataset.k;
+    if (!k) return;
+    const st = T.st, d = Number(b.dataset.td || 0);
+    let msg = { k };
+
+    if (k === 'mod') {
+        const slot = Number(b.dataset.slot);
+        const e2 = [...st.perf, ...st.cosmetic, ...st.wheels.mods].find(x => x.slot === slot);
+        if (!e2) return;
+        e2.cur = wrapN(e2.cur, d, -1, e2.count - 1);
+        msg = { k, slot, v: e2.cur };
+    } else if (k === 'livery') {
+        st.livery.cur = wrapN(st.livery.cur, d, 0, st.livery.count - 1);
+        msg.v = st.livery.cur;
+    } else if (k === 'wheelType') {
+        st.wheels.type = wrapN(st.wheels.type, d, 0, 12);
+        msg.v = st.wheels.type;
+        const r = await post('tuneSet', msg);
+        if (r && r.state) { T.st = r.state; tuneDraw(); }
+        return;
+    } else if (k === 'customTires') {
+        st.wheels.custom = !st.wheels.custom;
+        msg.v = st.wheels.custom;
+    } else if (k === 'toggle') {
+        const id = Number(b.dataset.id), key = TOGGLE_KEYS[id];
+        st.extras[key] = !st.extras[key];
+        msg = { k, id, v: st.extras[key] };
+    } else if (PAINT_RANGE[k]) {
+        const [lo, hi] = PAINT_RANGE[k], key = PAINT_KEYS[k] || k;
+        st.paint[key] = wrapN(st.paint[key], d, lo, hi);
+        msg.v = st.paint[key];
+    } else if (k === 'xenonColor') {
+        st.extras.xenonColor = wrapN(st.extras.xenonColor, d, -1, 12);
+        msg.v = st.extras.xenonColor;
+    } else if (k === 'neon') {
+        const idx = Number(b.dataset.idx);
+        st.extras.neon[idx] = !st.extras.neon[idx];
+        msg = { k, idx, v: st.extras.neon[idx] };
+    } else if (k === 'neonColor' || k === 'smokeColor') {
+        const c = (k === 'neonColor' ? NEON_COLORS : SMOKE_COLORS)[Number(b.dataset.i)];
+        if (!c) return;
+        st.extras[k] = [...c];
+        msg.v = [...c];
+    } else return;
+
+    tuneDraw();
+    post('tuneSet', msg);
+}
+$('#tune').addEventListener('click', tuneClick);
+
 $('#btn-close').onclick = () => post('close');
 $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal' && S.modalCancel) S.modalCancel(); });
 
 document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+        if (T.open && $('#modal').hidden) return post('tuneCancel');
         if (!$('#modal').hidden && S.modalCancel) return S.modalCancel();
         if (S.pm) return closePlayerModal();
         if (S.open) post('close');
@@ -1091,6 +1230,11 @@ window.addEventListener('message', ev => {
             if (S.st) S.st.features = m.features || {};
             refreshFeatureCards(); break;
         case 'toast': localToast(m.text, m.kind, m.duration); break;
+        case 'tuneOpen':
+            T.st = m.state; T.tab = 'perf'; T.open = true;
+            $('#tune').hidden = false; tuneDraw(); break;
+        case 'tuneClose':
+            T.open = false; T.st = null; $('#tune').hidden = true; $('#tune').innerHTML = ''; break;
         case 'announce': showAnnounce(m.data); break;
         case 'ask': ask(m.spec || {}).then(values => post('askResult', { id: m.id, values })); break;
         case 'eye': renderEye(m.data); break;

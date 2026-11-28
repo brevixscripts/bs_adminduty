@@ -552,3 +552,25 @@ input[type=range].range::-webkit-slider-runnable-track { height: 6px; border-rad
 input[type=range].range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 18px; margin-top: -7px; border-radius: 3px; border: 2px solid #fff; background: var(--primary); box-shadow: 2px 2px 0 #2a0a8a; transition: transform .1s; }
 input[type=range].range:hover::-webkit-slider-thumb { transform: scale(1.12); }
 input[type=range].range:active::-webkit-slider-thumb { background: var(--primary-2); }
+
+/* ---------- Tuning menu ---------- */
+.tune { position: fixed; top: 50%; right: 24px; transform: translateY(-50%); width: min(400px, 92vw); max-height: 86vh; z-index: 45; display: flex; }
+.tune[hidden] { display: none; }
+.tbox { display: flex; flex-direction: column; gap: 12px; width: 100%; max-height: 86vh; padding: 18px; border-radius: 8px; border: 1px solid var(--line-2); background: repeating-linear-gradient(135deg, transparent 0 22px, rgba(85,0,255,.04) 22px 23px), var(--surface); box-shadow: var(--shadow); animation: winIn .2s ease; }
+.thead h2 { font-family: var(--head); font-size: 17px; font-style: italic; text-transform: uppercase; letter-spacing: .03em; }
+.thead small { color: var(--muted); }
+.ttabs { flex-shrink: 0; }
+.tbody { display: grid; gap: 6px; align-content: start; overflow-y: auto; min-height: 120px; padding-right: 4px; }
+.tr { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); }
+.tr > span { font-size: 12px; color: var(--text-2); }
+.tr.col { flex-direction: column; align-items: flex-start; }
+.tstep { display: flex; align-items: center; gap: 6px; }
+.tstep b { min-width: 118px; text-align: center; font-size: 12px; color: var(--lav); font-weight: 600; }
+.tstep button { width: 26px; height: 26px; border-radius: 5px; border: 1px solid var(--line-2); background: var(--surface-3); color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; }
+.tstep button:hover { border-color: var(--primary-2); background: var(--primary); }
+.tcols { display: flex; flex-wrap: wrap; gap: 6px; }
+.tcol { width: 22px; height: 22px; border-radius: 5px; border: 2px solid var(--line-2); cursor: pointer; }
+.tcol:hover { transform: scale(1.12); }
+.tcol.on { border-color: #fff; box-shadow: 0 0 0 2px var(--primary-2); }
+.thint { font-size: 11px; color: var(--muted); }
+.tacts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }

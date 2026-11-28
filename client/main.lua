@@ -508,24 +508,23 @@ local function vehicleProps(veh)
     for mod = 0, 49 do props.mods[tostring(mod)] = GetVehicleMod(veh, mod) end
     for _, id in ipairs({ 17, 18, 19, 20, 21, 22 }) do props.toggles[tostring(id)] = IsToggleModOn(veh, id) end
     props.customTires = GetVehicleModVariation(veh, 23)
+    props.xenonColor = GetVehicleHeadlightsColour(veh)
+    props.neonEnabled = {
+        IsVehicleNeonLightEnabled(veh, 0) == true, IsVehicleNeonLightEnabled(veh, 1) == true,
+        IsVehicleNeonLightEnabled(veh, 2) == true, IsVehicleNeonLightEnabled(veh, 3) == true,
+    }
+    local nr, ng, nb = GetVehicleNeonLightsColour(veh)
+    props.neonColor = { nr, ng, nb }
+    local sr, sg, sb = GetVehicleTyreSmokeColor(veh)
+    props.tyreSmokeColor = { sr, sg, sb }
     return props
 end
+Client.VehicleProps = vehicleProps
 
 Client.Do.vehtuning = function(data)
     local veh = targetVehicle(data)
     if not veh then return end
-    SetVehicleModKit(veh, 0)
-    for mod = 0, 49 do
-        if mod ~= 23 and mod ~= 24 then
-            local n = GetNumVehicleMods(veh, mod)
-            if n and n > 0 then SetVehicleMod(veh, mod, n - 1, false) end
-        end
-    end
-    for _, id in ipairs({ 17, 18, 19, 20, 21, 22 }) do ToggleVehicleMod(veh, id, true) end
-    SetVehicleWindowTint(veh, 1)
-    if NetworkGetEntityIsNetworked(veh) then
-        TriggerServerEvent('bs_adminduty:sv:tuningSave', NetworkGetNetworkIdFromEntity(veh), vehicleProps(veh))
-    end
+    Client.OpenTuning(veh)
 end
 
 Features = {}
