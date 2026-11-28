@@ -4,7 +4,7 @@
 **Version:** 2.0.0
 **Discord:** [discord.gg/vKarEkmfXD](https://discord.gg/vKarEkmfXD)
 
-Premium purple & black FiveM admin duty system with a permission matrix, admin panel, Target Eye, built-in nametag and full logging. Works standalone, and automatically detects ESX / QBCore / Qbox when one is running. All persistent data is stored in your SQL database.
+FiveM admin duty system with an admin panel, rank based permissions, Target Eye and full logging. Works standalone and with ESX / QBCore / Qbox.
 
 ## Features
 
