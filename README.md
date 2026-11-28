@@ -521,10 +521,6 @@ The bundled language is English (`Config.Locale = 'en'`). To add one, copy the `
 - All SQL queries use parameters, no player input is ever concatenated into a query.
 - Remove the test admin `['ip:127.0.0.1']` from `Config.Admins` before going live.
 
-## Documentation
-
-A detailed, step by step documentation (GitBook format) is included in the `docs/` folder. Start with `docs/README.md` and `docs/SUMMARY.md`.
-
 ## Support
 
 Need help? Join our Discord: **[discord.gg/vKarEkmfXD](https://discord.gg/vKarEkmfXD)**
