@@ -19,6 +19,7 @@ client_scripts {
 
 server_scripts {
     'server/config.lua',
+    'server/database.lua',
     'server/main.lua',
 }
 

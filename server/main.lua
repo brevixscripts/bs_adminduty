@@ -71,30 +71,8 @@ RegisterNetEvent('bs_adminduty:cb:req', function(id, name, ...)
     TriggerClientEvent('bs_adminduty:cb:res', src, id, table.unpack(res, 2, res.n))
 end)
 
-local Store = {}
-local cache, dirty = {}, {}
-
-function Store.get(name, default)
-    if cache[name] == nil then
-        local raw = GetResourceKvpString('bs_adminduty:' .. name)
-        local ok, val = pcall(json.decode, raw or '')
-        cache[name] = (ok and type(val) == 'table') and val or (default or {})
-    end
-    return cache[name]
-end
-
-function Store.save(name) dirty[name] = true end
-
-function Store.flush()
-    for name in pairs(dirty) do
-        dirty[name] = nil
-        SetResourceKvp('bs_adminduty:' .. name, json.encode(cache[name] or {}))
-    end
-end
-
-CreateThread(function()
-    while true do Wait(10000) Store.flush() end
-end)
+local PermStore = DB.LoadPerms()
+local StaffStore = DB.LoadStaff()
 
 Perms = {}
 
@@ -131,7 +109,7 @@ end
 
 function Perms.Load()
     local fresh = {}
-    for key, v in pairs(Store.get('perms')) do
+    for key, v in pairs(PermStore) do
         local rank, perm = key:match('^(.-)|(.+)$')
         if rank and Config.Ranks[rank] and Defs[perm] then fresh[key] = v == true end
     end
@@ -152,7 +130,7 @@ local function resolveRank(src)
     end
 
     local lic = licenseOf(src)
-    local st = lic and Store.get('staff')[lic]
+    local st = lic and StaffStore[lic]
     if st and Config.Ranks[st.rank] then return st.rank, 'store' end
 
     if Config.UseAce then
@@ -231,15 +209,21 @@ end
 
 function Perms.SaveBatch(changes)
     if type(changes) ~= 'table' then return false end
-    local stored, n = Store.get('perms'), 0
+    local n = 0
     for _, c in ipairs(changes) do
         local r, def = type(c) == 'table' and Config.Ranks[c.rank], type(c) == 'table' and Defs[c.perm]
         if r and def and r.level < TopLevel then
-            stored[c.rank .. '|' .. c.perm] = c.allowed ~= nil and (c.allowed == true) or nil
+            local key = c.rank .. '|' .. c.perm
+            if c.allowed == nil then
+                PermStore[key] = nil
+                DB.SetPerm(c.rank, c.perm, nil)
+            else
+                PermStore[key] = c.allowed == true
+                DB.SetPerm(c.rank, c.perm, c.allowed == true)
+            end
             n = n + 1
         end
     end
-    Store.save('perms')
     Perms.Load()
     return true, n
 end
@@ -247,16 +231,22 @@ end
 Logs = {}
 
 local LogCfg = Config.Logs
-local logData = Store.get('logs')
+local logData = DB.LoadLogs(LogCfg.MaxEntries or 2500)
 local logQueue = {}
 
+DB.TrimLogs(LogCfg.MaxEntries or 2500, LogCfg.RetentionDays)
 if (LogCfg.RetentionDays or 0) > 0 then
     local limit, kept = os.time() - LogCfg.RetentionDays * 86400, {}
     for _, e in ipairs(logData) do if (e.t or 0) >= limit then kept[#kept + 1] = e end end
-    cache['logs'] = kept
     logData = kept
-    Store.save('logs')
 end
+
+CreateThread(function()
+    while true do
+        Wait(600000)
+        DB.TrimLogs(LogCfg.MaxEntries or 2500, LogCfg.RetentionDays)
+    end
+end)
 
 local function who(src)
     src = tonumber(src)
@@ -293,7 +283,7 @@ function Logs.Add(category, action, actor, target, details)
     if LogCfg.Store then
         logData[#logData + 1] = entry
         while #logData > (LogCfg.MaxEntries or 2500) do table.remove(logData, 1) end
-        Store.save('logs')
+        DB.InsertLog(entry)
     end
 
     if LogCfg.Console then
@@ -458,7 +448,7 @@ local function pname(id) return GetPlayerName(id) or ('ID ' .. id) end
 
 local ActionState = { frozen = {}, returns = {} }
 
-local Sessions = Store.get('sessions')
+local Sessions = DB.LoadSessions(Config.Sessions.MaxPerAdmin or 400)
 for _, rec in pairs(Sessions) do
     for _, s in ipairs(rec.list or {}) do s.live = nil end
 end
@@ -540,7 +530,7 @@ function SetDuty(src, state, reason)
         rec.name = tagName(src)
         rec.list[#rec.list + 1] = sess
         while #rec.list > (Config.Sessions.MaxPerAdmin or 400) do table.remove(rec.list, 1) end
-        Store.save('sessions')
+        sess.id = DB.InsertSession(lic, rec.name, rank, sess.s, Config.Sessions.MaxPerAdmin or 400)
 
         Logs.Add('duty', 'duty:on', src, nil, L('log.duty_on', Config.Ranks[rank].label))
 
@@ -568,7 +558,7 @@ function SetDuty(src, state, reason)
         if d.sess then
             d.sess.live = nil
             d.sess.e, d.sess.secs = os.time(), seconds
-            Store.save('sessions')
+            DB.UpdateSession(d.sess.id, d.sess.e, seconds)
         end
         Logs.Add('duty', 'duty:off', src, nil, L('log.duty_off', reason and (' (' .. reason .. ')') or '', fmtDuration(seconds),
             #active > 0 and (' | ' .. L('log.active_features', table.concat(active, ', '))) or ''))
@@ -584,11 +574,13 @@ end
 CreateThread(function()
     while true do
         Wait(60000)
-        local now, any = os.time(), false
+        local now = os.time()
         for _, d in pairs(Duty) do
-            if d.sess then d.sess.secs, d.sess.e, any = now - d.sess.s, now, true end
+            if d.sess then
+                d.sess.secs, d.sess.e = now - d.sess.s, now
+                DB.UpdateSession(d.sess.id, now, d.sess.secs)
+            end
         end
-        if any then Store.save('sessions') end
     end
 end)
 
@@ -836,7 +828,7 @@ onCallback('bs_adminduty:staff', function(src)
         e.name = name or e.name
         map[ident] = e
     end
-    for lic, st in pairs(Store.get('staff')) do add(lic, st.rank, 'store', st.name) end
+    for lic, st in pairs(StaffStore) do add(lic, st.rank, 'store', st.name) end
     for ident, rank in pairs(Config.Admins) do add(ident, rank, 'config') end
     for _, p in ipairs(GetPlayers()) do
         local id = tonumber(p)
@@ -871,15 +863,14 @@ onCallback('bs_adminduty:staffRemove', function(src, identifier)
     if not ok then return { ok = false, msg = why } end
     if type(identifier) ~= 'string' or identifier == '' then return { ok = false, msg = L('sv.bad_data') } end
 
-    local staff = Store.get('staff')
-    local st = staff[identifier]
+    local st = StaffStore[identifier]
     if not st then return { ok = false, msg = L('sv.staff_not_removable') } end
     if identifier == licenseOf(src) then return { ok = false, msg = L('sv.staff_self') } end
     local r = Config.Ranks[st.rank]
     if r and r.level >= Perms.Level(src) then return { ok = false, msg = L('sv.staff_lower_only') } end
 
-    staff[identifier] = nil
-    Store.save('staff')
+    StaffStore[identifier] = nil
+    DB.SetStaff(identifier, nil)
     for _, p in ipairs(GetPlayers()) do
         local id = tonumber(p)
         if licenseOf(id) == identifier then
@@ -953,7 +944,7 @@ onCallback('bs_adminduty:playerInfo', function(src, targetId)
     return info
 end)
 
-local Bans = Store.get('bans')
+local Bans = Config.Ban.BuiltIn and DB.LoadBans() or {}
 
 local function banIdentifiers(src)
     local ids = {}
@@ -1119,13 +1110,14 @@ Actions.ban = { perm = 'player.ban', target = true, cat = 'moderation', punitive
         if ok ~= true then return false, msg or L('sv.ban_failed') end
     elseif Config.Ban.BuiltIn then
         local secs = parseDuration(duration)
-        local nextId = 1
-        for _, b in ipairs(Bans) do if b.id >= nextId then nextId = b.id + 1 end end
-        Bans[#Bans + 1] = {
-            id = nextId, ids = banIdentifiers(t), name = name, reason = reason, by = tagName(src),
+        local rec = {
+            ids = banIdentifiers(t), name = name, reason = reason, by = tagName(src),
             at = os.time(), exp = secs == 0 and 0 or os.time() + secs, active = true,
         }
-        Store.save('bans')
+        local nextId = DB.InsertBan(rec)
+        if not nextId then return false, L('sv.ban_failed') end
+        rec.id = nextId
+        Bans[#Bans + 1] = rec
         DropPlayer(t, L('ban.drop', nextId, reason, secs == 0 and L('ban.perm') or os.date('%Y-%m-%d %H:%M', os.time() + secs)))
     else
         return false, L('sv.ban_unavailable')
@@ -1147,7 +1139,7 @@ Actions.unban = { perm = 'player.ban', cat = 'moderation', run = function(src, _
         if b.id == math.floor(id) then
             if not b.active then return false, L('sv.ban_not_active') end
             b.active = false
-            Store.save('bans')
+            DB.SetBanActive(b.id, false)
             return true, L('sv.unbanned', b.id), nil, L('log.unban', b.id, b.name or '?')
         end
     end
@@ -1324,10 +1316,13 @@ Actions.setgroup = { perm = 'player.setgroup', target = true, cat = 'perms', run
 
     local lic = licenseOf(t)
     if not lic then return false, L('sv.player_unavailable') end
-    local staff = Store.get('staff')
-    if group == 'user' then staff[lic] = nil
-    else staff[lic] = { rank = group, name = pname(t), by = licenseOf(src), at = os.time() } end
-    Store.save('staff')
+    if group == 'user' then
+        StaffStore[lic] = nil
+        DB.SetStaff(lic, nil)
+    else
+        StaffStore[lic] = { rank = group, name = pname(t), by = licenseOf(src), at = os.time() }
+        DB.SetStaff(lic, StaffStore[lic])
+    end
     Perms.Invalidate(t)
     if Duty[t] then SetDuty(t, false, L('log.rank_changed', tostring(before), group)) end
     pushState(t)
@@ -1827,12 +1822,13 @@ AddEventHandler('onResourceStop', function(res)
     local now = os.time()
     for src, d in pairs(Duty) do
         if d.specBucket then SetPlayerRoutingBucket(src, d.specBucket) end
-        if d.sess then d.sess.live, d.sess.e, d.sess.secs = nil, now, now - d.sess.s end
+        if d.sess then
+            d.sess.live, d.sess.e, d.sess.secs = nil, now, now - d.sess.s
+            DB.UpdateSession(d.sess.id, now, d.sess.secs)
+        end
         if GetPlayerName(src) then Player(src).state:set('bs_hidetag', nil, true) end
     end
-    Store.save('sessions')
     Logs.Add('system', 'resource:stop', 0, nil, L('log.resource_stop', RES))
-    Store.flush()
 end)
 
 exports('IsOnDuty', function(src) return Duty[tonumber(src)] ~= nil end)

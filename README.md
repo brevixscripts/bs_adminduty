@@ -2,12 +2,14 @@
 
 **Author:** Brevix Scripts
 **Version:** 2.0.0
+**Discord:** [discord.gg/vKarEkmfXD](https://discord.gg/vKarEkmfXD)
 
-Premium purple & black FiveM admin duty system with a permission matrix, admin panel, Target Eye, built-in nametag and full logging. Works completely standalone, and automatically detects ESX / QBCore / Qbox when one is running.
+Premium purple & black FiveM admin duty system with a permission matrix, admin panel, Target Eye, built-in nametag and full logging. Works standalone, and automatically detects ESX / QBCore / Qbox when one is running. All persistent data is stored in your SQL database.
 
 ## Features
 
-- **No Dependencies** – Not a single resource is required. ESX, QBCore, Qbox, ox_lib, ox_inventory and oxmysql are all optional. All data is stored in the server's KVP storage, there is no SQL.
+- **SQL Database Storage** – Staff ranks, permission overrides, logs, duty sessions and bans are saved in SQL. Tables (`bs_adminduty_staff`, `bs_adminduty_permissions`, `bs_adminduty_logs`, `bs_adminduty_sessions`, `bs_adminduty_bans`) are created automatically on startup, no manual `.sql` import. Works with oxmysql, mysql-async and ghmattimysql (auto detected) or your own adapter.
+- **No Other Dependencies** – ESX, QBCore, Qbox, ox_lib and ox_inventory are all optional.
 - **Automatic Framework Detection** – `Config.Framework = 'auto'` picks Qbox, QBCore or ESX (otherwise standalone) and bridges rank, character data, money, jobs, items, inventory and revive on its own.
 - **Ranks & Permission Matrix** – Default ranks `mod`, `admin`, `owner`. Every permission is editable per rank in the in-game matrix, saved on the server and checked again on every single action. All permissions only work while on duty.
 - **Admin Panel** – Overview, Players, Abilities, Vehicles, World, Duty time, Logs and Permissions tabs with a custom BS branded NUI. No CDN, no external fonts.
@@ -27,19 +29,21 @@ Premium purple & black FiveM admin duty system with a permission matrix, admin p
 ## Installation
 
 1. Place the `bs_adminduty` folder into your server's resources directory.
-2. Add it to `server.cfg`:
+2. Make sure a MySQL database and one of the supported SQL resources is installed: `oxmysql`, `mysql-async` or `ghmattimysql`.
+3. Add it to `server.cfg`. The database resource must start first:
 
 ```cfg
+ensure oxmysql
 ensure bs_adminduty
 ```
 
-3. Define who the admins are. At least one method is required (see [Admin Sources](#admin-sources)):
+4. Define who the admins are. At least one method is required (see [Admin Sources](#admin-sources)):
 
 ```cfg
 add_ace identifier.license:0123456789abcdef0123456789abcdef01234567 bs_adminduty.rank.owner allow
 ```
 
-4. Start the server, join, and use `/aduty` to go on duty and `/admin` to open the panel.
+5. Start the server. The tables are created automatically. Join and use `/aduty` to go on duty and `/admin` to open the panel.
 
 > The resource ships with a test admin, `Config.Admins['ip:127.0.0.1'] = 'owner'`. It only matches a player connecting from the server machine itself. **Remove it before going live.**
 
@@ -389,6 +393,40 @@ if not IsDuplicityVersion() then
 end
 ```
 
+## Database
+
+A SQL database is required. The resource detects `oxmysql`, `mysql-async` or `ghmattimysql` automatically (in this order) and waits for it to be ready. If none is running the resource stops with a clear error.
+
+Settings in `server/config.lua`:
+
+```lua
+Config.Server = {
+    Database = {
+        Provider = 'auto',
+        WaitSeconds = 60,
+        Adapter = nil,
+    },
+}
+```
+
+| Option | Description |
+|---|---|
+| `Provider` | `'auto'`, `'oxmysql'`, `'mysql-async'`, `'ghmattimysql'` or `'custom'` |
+| `WaitSeconds` | How long to wait for the database on startup |
+| `Adapter` | Only for `Provider = 'custom'`: a table with `query(sql, params)`, `exec(sql, params)` and `insert(sql, params)` functions. Queries use `?` placeholders. `query` returns rows, `exec` returns the affected rows, `insert` returns the insert id |
+
+Tables created automatically:
+
+| Table | Content |
+|---|---|
+| `bs_adminduty_staff` | Ranks assigned from the panel |
+| `bs_adminduty_permissions` | Permission matrix overrides |
+| `bs_adminduty_logs` | Action logs |
+| `bs_adminduty_sessions` | Duty sessions |
+| `bs_adminduty_bans` | Built-in bans (only used with `Config.Ban.BuiltIn = true`) |
+
+Log cleanup runs every 10 minutes and respects `Config.Logs.MaxEntries` and `Config.Logs.RetentionDays`.
+
 ## Discord (optional)
 
 Logging webhooks and avatar lookup are configured in **`server/config.lua`**. That file is server only and is never sent to players. Do not put secrets in `shared/config.lua`, it is downloaded by every client.
@@ -466,41 +504,9 @@ exports.bs_adminduty:IsOnDuty()
 
 `GetDutyTag` returns `{ rank, label, color, name }` or `nil`.
 
-## File Structure
-
-```
-bs_adminduty/
-├── fxmanifest.lua
-├── README.md
-├── LICENSE
-├── shared/
-│   └── config.lua
-├── server/
-│   ├── config.lua
-│   └── main.lua
-├── editable/
-│   ├── locale.lua
-│   └── custom.lua
-├── client/
-│   └── main.lua
-└── html/
-    ├── index.html
-    ├── style.css
-    ├── app.js
-    └── img/
-        └── logo.png
-```
-
 ## Storage
 
-Everything is saved in the server's KVP storage under `bs_adminduty:*` keys, saved in batches every 10 seconds and when the resource stops:
-
-- permission overrides and panel assigned ranks
-- duty sessions
-- logs
-- bans (only when `Config.Ban.BuiltIn = true`)
-
-Players' own Target Eye on/off choice and keybinds are stored on their client.
+All server data lives in the SQL database (see [Database](#database)): staff ranks, permission overrides, logs, duty sessions and bans. Only small per player client settings use FiveM's KVP storage: the Target Eye on/off choice.
 
 ## Language
 
@@ -512,8 +518,15 @@ The bundled language is English (`Config.Locale = 'en'`). To add one, copy the `
 - Targets are validated on the server: players, NPCs and vehicles must exist and be within range of the admin.
 - Every action, including denied attempts, is logged.
 - Webhooks and the bot token live in `server/config.lua` only.
+- All SQL queries use parameters, no player input is ever concatenated into a query.
 - Remove the test admin `['ip:127.0.0.1']` from `Config.Admins` before going live.
 
+## Documentation
+
+A detailed, step by step documentation (GitBook format) is included in the `docs/` folder. Start with `docs/README.md` and `docs/SUMMARY.md`.
+
 ## Support
+
+Need help? Join our Discord: **[discord.gg/vKarEkmfXD](https://discord.gg/vKarEkmfXD)**
 
 Brevix Scripts · BS Admin Duty v2.0.0. See `LICENSE` for the license terms.
