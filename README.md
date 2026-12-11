@@ -1,5 +1,7 @@
 # BS Admin Duty
 
+![BS Admin Duty](preview.png)
+
 **Author:** Brevix Scripts
 **Version:** 2.0.0
 **Discord:** [discord.gg/vKarEkmfXD](https://discord.gg/vKarEkmfXD)
